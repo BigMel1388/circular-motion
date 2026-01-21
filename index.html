@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Circular Motion Demo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --mocha-purple: #5D3A6F;
+            --lavender-dark: #9B72AA;
+            --lavender-light: #C996CC;
+            --cream-berry: #F5E8E1;
+            --bg-lavender: #F9F5FF;
+        }
+
+        body {
+            background-color: var(--bg-lavender);
+            color: var(--mocha-purple);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            margin: 0;
+            touch-action: none;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--lavender-light);
+            border-radius: 1.25rem;
+        }
+
+        .btn-purple {
+            background-color: var(--lavender-dark);
+            color: white;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .btn-purple:hover {
+            background-color: var(--mocha-purple);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(93, 58, 111, 0.2);
+        }
+
+        .btn-gemini {
+            background: linear-gradient(135deg, #6e8efb, #a777e3);
+            color: white;
+            border: none;
+            transition: all 0.3s ease;
+        }
+
+        .btn-gemini:hover {
+            filter: brightness(1.1);
+            transform: scale(1.02);
+        }
+
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .vector-legend {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.75rem;
+        }
+        .dot { height: 12px; width: 12px; border-radius: 50%; }
+        
+        .alert-toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 12px 24px;
+            border-radius: 50px;
+            font-weight: bold;
+            display: none;
+            z-index: 100;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .bg-danger { background: #F87171; color: white; }
+        .bg-explosion { background: #EF4444; color: white; animation: shake 0.2s infinite; }
+
+        @keyframes shake {
+            0% { transform: translate(-50%, 0); }
+            25% { transform: translate(-52%, -2px); }
+            50% { transform: translate(-48%, 2px); }
+            100% { transform: translate(-50%, 0); }
+        }
+
+        #geminiOverlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.4);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="crashAlert" class="alert-toast"></div>
+
+    <div id="geminiOverlay" onclick="this.style.display='none'">
+        <div class="glass-panel p-8 max-w-lg w-full m-4 shadow-2xl relative" onclick="event.stopPropagation()">
+            <h2 class="text-xl font-bold mb-4 flex items-center gap-2">
+                ✨ Gemini Intelligence
+            </h2>
+            <div id="geminiContent" class="text-sm leading-relaxed max-h-96 overflow-y-auto pr-2">
+                Generating analysis...
+            </div>
+            <button onclick="document.getElementById('geminiOverlay').style.display='none'" class="mt-6 w-full py-2 bg-gray-100 rounded-lg font-bold text-xs uppercase tracking-widest hover:bg-gray-200">Close</button>
+        </div>
+    </div>
+
+    <!-- HUD / Controls -->
+    <div class="fixed top-6 left-6 z-10 w-80 space-y-4">
+        <div class="glass-panel p-6 shadow-2xl">
+            <h1 class="text-2xl font-bold mb-1 text-mocha-purple">Circular Motion</h1>
+            <p class="text-xs font-medium opacity-70 mb-4 uppercase tracking-widest">Circular Motion Study</p>
+            
+            <div class="space-y-4">
+                <div>
+                    <div class="flex justify-between text-xs font-bold mb-2">
+                        <span>LAUNCH VELOCITY</span>
+                        <span id="speedVal">40.0 m/s</span>
+                    </div>
+                    <input type="range" id="speedSlider" min="1" max="70" step="1" value="40" class="w-full h-2 bg-purple-200 rounded-lg appearance-none cursor-pointer accent-[#9B72AA]">
+                </div>
+                
+                <div class="flex gap-2">
+                    <button id="resetBtn" class="flex-1 py-3 rounded-xl btn-purple font-bold text-xs">LAUNCH CAR</button>
+                    <button id="pauseBtn" class="flex-1 py-3 rounded-xl border-2 border-lavender-dark text-lavender-dark font-bold text-xs hover:bg-white transition-colors">PAUSE</button>
+                </div>
+
+                <div class="pt-2 grid grid-cols-1 gap-2">
+                    <button id="aiAnalyzeBtn" class="w-full py-3 rounded-xl btn-gemini font-bold text-xs shadow-lg">
+                        ✨ ANALYZE PHYSICS
+                    </button>
+                    <button id="aiScenarioBtn" class="w-full py-3 rounded-xl btn-gemini font-bold text-xs shadow-lg">
+                        ✨ GENERATE SCENARIO
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="glass-panel p-6 shadow-xl">
+            <h2 class="text-xs font-black mb-4 border-b border-purple-100 pb-2 flex justify-between">
+                PHYSICS MONITOR <span>REAL-TIME</span>
+            </h2>
+            <div class="space-y-3 text-sm">
+                <div class="flex justify-between">
+                    <span class="opacity-70">Status:</span>
+                    <span id="statusDisp" class="font-mono font-bold text-xs text-mocha-purple">READY</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="opacity-70">Linear Velocity:</span>
+                    <span id="vDisp" class="font-mono font-bold text-lavender-dark">0.0 m/s</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="opacity-70">Normal Force:</span>
+                    <span id="nDisp" class="font-mono font-bold text-lavender-dark">0.0 N</span>
+                </div>
+                <div class="flex justify-between pt-2 border-t border-purple-50">
+                    <span class="font-bold">G-Force:</span>
+                    <span id="gDisp" class="font-mono font-bold text-mocha-purple">1.0 G</span>
+                </div>
+            </div>
+            
+            <div class="mt-4 pt-4 border-t border-purple-50 space-y-1">
+                <div class="vector-legend"><div class="dot bg-red-400"></div> Gravity</div>
+                <div class="vector-legend"><div class="dot bg-blue-500"></div> Normal Force</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Presentation Panel -->
+    <div class="fixed bottom-6 right-6 z-10 w-80 glass-panel p-6 shadow-xl text-mocha-purple">
+        <h3 class="font-bold text-sm mb-2">Simulation Notes</h3>
+        <ul class="text-[11px] space-y-2 list-disc pl-4">
+            <li><strong>Mass:</strong> 20kg (Model Coaster).</li>
+            <li><strong>Gravity:</strong> Slows car on the left (Climb), speeds up on the right (Drop).</li>
+            <li><strong>Fly-off:</strong> If $v < 9.9$ m/s at the top, gravity overcomes centripetal force.</li>
+        </ul>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const apiKey = ""; // Provided by environment
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const speedSlider = document.getElementById('speedSlider');
+        const speedValLabel = document.getElementById('speedVal');
+        const resetBtn = document.getElementById('resetBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const crashAlert = document.getElementById('crashAlert');
+        const aiAnalyzeBtn = document.getElementById('aiAnalyzeBtn');
+        const aiScenarioBtn = document.getElementById('aiScenarioBtn');
+        const geminiOverlay = document.getElementById('geminiOverlay');
+        const geminiContent = document.getElementById('geminiContent');
+        
+        const vDisp = document.getElementById('vDisp');
+        const nDisp = document.getElementById('nDisp');
+        const gDisp = document.getElementById('gDisp');
+        const statusDisp = document.getElementById('statusDisp');
+
+        let width, height, centerX, centerY;
+        let isPaused = false;
+
+        const g = 9.81; 
+        const trackRadius = 10; 
+        const carMass = 20;     
+        const pixelsPerMeter = 18; 
+
+        let car = {
+            angle: Math.PI / 2, 
+            angVel: 0,        
+            isActive: false,
+            isFlying: false,
+            isExploded: false,
+            posX: 0,
+            posY: 0,
+            velX: 0,
+            velY: 0,
+            debris: []
+        };
+
+        // --- GEMINI INTEGRATION ---
+
+        async function callGemini(prompt, systemPrompt) {
+            let retries = 0;
+            const maxRetries = 5;
+            
+            while (retries < maxRetries) {
+                try {
+                    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: prompt }] }],
+                            systemInstruction: { parts: [{ text: systemPrompt }] }
+                        })
+                    });
+                    
+                    if (!response.ok) throw new Error('API Error');
+                    const data = await response.json();
+                    return data.candidates?.[0]?.content?.parts?.[0]?.text;
+                } catch (err) {
+                    const delay = Math.pow(2, retries) * 1000;
+                    await new Promise(r => setTimeout(r, delay));
+                    retries++;
+                }
+            }
+            return "Failed to connect to the ✨ Gemini brain after multiple attempts.";
+        }
+
+        aiAnalyzeBtn.onclick = async () => {
+            const data = {
+                velocity: vDisp.innerText,
+                normalForce: nDisp.innerText,
+                gForce: gDisp.innerText,
+                status: statusDisp.innerText,
+                carState: car.isExploded ? 'Exploded' : (car.isFlying ? 'Flying Off' : 'On Track')
+            };
+
+            geminiContent.innerText = "Analyzing current physics state...";
+            geminiOverlay.style.display = "flex";
+
+            const analysis = await callGemini(
+                `Current Telemetry: ${JSON.stringify(data)}. The radius is 10m and mass is 20kg.`,
+                "You are an expert physics professor. Analyze the provided coaster telemetry. Explain the centripetal force and energy conversion happening right now. Be concise and educational."
+            );
+            geminiContent.innerText = analysis;
+        };
+
+        aiScenarioBtn.onclick = async () => {
+            geminiContent.innerText = "Consulting the multiverse for a new scenario...";
+            geminiOverlay.style.display = "flex";
+
+            const result = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: "Create a creative coaster scenario. Choose a launch speed between 10 and 450 m/s." }] }],
+                    systemInstruction: { parts: [{ text: "Return a JSON object with 'title', 'story', and 'recommendedSpeed' (number)." }] },
+                    generationConfig: { responseMimeType: "application/json" }
+                })
+            });
+
+            const data = await result.json();
+            const scenario = JSON.parse(data.candidates[0].content.parts[0].text);
+            
+            geminiContent.innerHTML = `<b class='text-lavender-dark'>${scenario.title}</b><br><br>${scenario.story}<br><br><i>Setting launch velocity to ${scenario.recommendedSpeed} m/s.</i>`;
+            
+            speedSlider.value = scenario.recommendedSpeed;
+            speedValLabel.innerText = scenario.recommendedSpeed.toFixed(1) + " m/s";
+            setTimeout(launch, 1500);
+        };
+
+        // --- PHYSICS ENGINE ---
+
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+            centerX = width / 2 + 100; 
+            centerY = height / 2;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        function showAlert(text, type) {
+            crashAlert.innerText = text;
+            crashAlert.className = 'alert-toast ' + type;
+            crashAlert.style.display = 'block';
+        }
+
+        function launch() {
+            car.angle = Math.PI / 2;
+            const vInitial = parseFloat(speedSlider.value);
+            car.angVel = vInitial / trackRadius;
+            car.isActive = true;
+            car.isFlying = false;
+            car.isExploded = false;
+            car.debris = [];
+            isPaused = false;
+            crashAlert.style.display = 'none';
+        }
+
+        resetBtn.onclick = launch;
+        pauseBtn.onclick = () => isPaused = !isPaused;
+        speedSlider.oninput = (e) => speedValLabel.innerText = parseFloat(e.target.value).toFixed(1) + " m/s";
+
+        function drawTrack() {
+            const visualR = trackRadius * pixelsPerMeter;
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, visualR, 0, Math.PI * 2);
+            ctx.strokeStyle = '#C996CC';
+            ctx.lineWidth = 15;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, visualR - 6, 0, Math.PI * 2);
+            ctx.strokeStyle = '#F5E8E1';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#E5D1FA';
+            ctx.fillRect(0, centerY + visualR + 15, width, height);
+        }
+
+        function drawArrow(fromX, fromY, angle, magnitude, color) {
+            const scale = 0.04; 
+            let length = magnitude * scale;
+            if (length > 250) length = 250; 
+            if (length < 15) return; 
+
+            const endX = fromX + Math.cos(angle) * length;
+            const endY = fromY + Math.sin(angle) * length;
+
+            ctx.beginPath();
+            ctx.moveTo(fromX, fromY);
+            ctx.lineTo(endX, endY);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 6;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+
+            const headLen = 16;
+            ctx.beginPath();
+            ctx.moveTo(endX, endY);
+            ctx.lineTo(endX - headLen * Math.cos(angle - Math.PI / 6), endY - headLen * Math.sin(angle - Math.PI / 6));
+            ctx.lineTo(endX - headLen * Math.cos(angle + Math.PI / 6), endY - headLen * Math.sin(angle + Math.PI / 6));
+            ctx.closePath();
+            ctx.fillStyle = color;
+            ctx.fill();
+        }
+
+        function updatePhysics() {
+            if (isPaused || !car.isActive || car.isExploded) return;
+            const dt = 1/60;
+
+            if (car.isFlying) {
+                car.posX += car.velX * dt * pixelsPerMeter;
+                car.posY += car.velY * dt * pixelsPerMeter;
+                car.velY += g * dt;
+                
+                statusDisp.innerText = "FLYING / FALLING";
+                if (car.posY > height + 200) car.isActive = false;
+                return;
+            }
+
+            const alpha = (g / trackRadius) * Math.cos(car.angle);
+            car.angVel += alpha * dt;
+            car.angle += car.angVel * dt;
+
+            const h = Math.sin(car.angle); 
+            if (Math.abs(h + 1) < 0.1) statusDisp.innerText = "TOP (SLOWEST)";
+            else if (Math.abs(h - 1) < 0.1) statusDisp.innerText = "BOTTOM (FASTEST)";
+            else if (Math.cos(car.angle) < 0) statusDisp.innerText = "CLIMBING (SLOWING)";
+            else statusDisp.innerText = "DESCENDING (SPEEDING)";
+
+            const vLinear = car.angVel * trackRadius;
+            const ac = (vLinear * vLinear) / trackRadius;
+            const Fn = carMass * (ac + g * Math.sin(car.angle));
+            const currentG = Fn / (carMass * g);
+
+            if (currentG > 40) {
+                car.isExploded = true;
+                const visualR = trackRadius * pixelsPerMeter;
+                const x = centerX + visualR * Math.cos(car.angle);
+                const y = centerY + visualR * Math.sin(car.angle);
+                for(let i=0; i<40; i++) {
+                    car.debris.push({
+                        x, y, 
+                        vx: (Math.random()-0.5)*50, 
+                        vy: (Math.random()-0.5)*50,
+                        life: 1.0,
+                        color: Math.random() > 0.5 ? '#9B72AA' : '#5D3A6F'
+                    });
+                }
+                showAlert("💥 STRUCTURAL FAILURE: EXTREME G-FORCE", "bg-explosion");
+                return;
+            }
+
+            if (Fn <= 0 && Math.sin(car.angle) < 0) {
+                car.isFlying = true;
+                const visualR = trackRadius * pixelsPerMeter;
+                car.posX = centerX + visualR * Math.cos(car.angle);
+                car.posY = centerY + visualR * Math.sin(car.angle);
+                
+                car.velX = -vLinear * Math.sin(car.angle);
+                car.velY = vLinear * Math.cos(car.angle);
+                
+                showAlert("⚠️ LOSE CONTACT: CAR FELL OFF TRACK", "bg-danger");
+            }
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, width, height);
+            drawTrack();
+
+            if (car.isExploded) {
+                car.debris.forEach(d => {
+                    ctx.fillStyle = d.color;
+                    ctx.beginPath(); ctx.arc(d.x, d.y, 4, 0, Math.PI*2); ctx.fill();
+                    d.x += d.vx; d.y += d.vy; d.life -= 0.02;
+                });
+                vDisp.innerText = "DESTROYED";
+                nDisp.innerText = "---";
+                gDisp.innerText = "---";
+            } else if (car.isActive) {
+                const visualR = trackRadius * pixelsPerMeter;
+                let carX, carY, rot;
+
+                if (car.isFlying) {
+                    carX = car.posX;
+                    carY = car.posY;
+                    rot = Math.atan2(car.velY, car.velX);
+                    nDisp.innerText = "0 N";
+                    gDisp.innerText = "0.00 G";
+                } else {
+                    carX = centerX + visualR * Math.cos(car.angle);
+                    carY = centerY + visualR * Math.sin(car.angle);
+                    rot = car.angle + Math.PI / 2;
+
+                    const vLinear = car.angVel * trackRadius;
+                    const ac = (vLinear * vLinear) / trackRadius;
+                    const Fn = Math.max(0, carMass * (ac + g * Math.sin(car.angle)));
+                    
+                    vDisp.innerText = Math.abs(vLinear).toFixed(1) + " m/s";
+                    nDisp.innerText = Math.round(Fn).toLocaleString() + " N";
+                    gDisp.innerText = (Fn / (carMass * g)).toFixed(2) + " G";
+
+                    drawArrow(carX, carY, Math.PI/2, carMass*g * 5, "#F87171"); 
+                    drawArrow(carX, carY, car.angle + Math.PI, Fn, "#3B82F6"); 
+                }
+
+                ctx.save();
+                ctx.translate(carX, carY);
+                ctx.rotate(rot);
+                ctx.fillStyle = '#5D3A6F';
+                ctx.beginPath(); ctx.roundRect(-20, -10, 40, 20, 8); ctx.fill();
+                ctx.fillStyle = '#C996CC';
+                ctx.beginPath(); ctx.roundRect(-15, -6, 25, 12, 4); ctx.fill();
+                ctx.restore();
+            }
+
+            updatePhysics();
+            requestAnimationFrame(render);
+        }
+
+        window.onload = () => { launch(); render(); };
+    </script>
+</body>
+</html>
